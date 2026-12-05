@@ -70,7 +70,7 @@ def run_lab1(clean, noisy):
     print(f"\nВідрізок [a0, b0] = [{res['a']:.4f}; {res['b']:.4f}]")
     print(f"Довжина = {res['b'] - res['a']:.4f}, прапорець p = {res['p']}, N_f = {res['n_f']}")
 
-    # Графік 
+    # Графік (через peek, щоб не псувати лічильник)
     grid = np.linspace(LO, HI, 200)
     vals = [oracle.peek(float(s)) for s in grid]
     plt.figure(figsize=(9, 5))
@@ -88,7 +88,7 @@ def run_lab1(clean, noisy):
     plt.savefig("outputs/lab1_svenn.png", dpi=150, bbox_inches="tight")
     plt.close()
 
-    # (крок 1.10)
+    # крок 1.10
     print("\n[Крок 1.10] Обов'язкові експерименти:")
     for title, x_st, d_st in (
         ("Замалий крок (Δ0/10)", X0, DELTA0 / 10.0),
@@ -143,25 +143,32 @@ def run_lab2(clean, noisy, oracle, a0, b0):
     plt.savefig("outputs/lab2_convergence.png", dpi=150, bbox_inches="tight")
     plt.close()
 
-    # (крок 2.8)
+    # крок 2.8
     print("\n[Крок 2.8] Обов'язкові експерименти:")
     oracle.reset()
     rd_fine = dichotomy(oracle, a0, b0, EPS / 10.0)
     oracle.reset()
     rg_fine = golden_section(oracle, a0, b0, EPS / 10.0)
-    print(f"  Точність ε/10 ({EPS / 10.0:.0e}): дихотомія = {rd_fine['iterations']} ітер. (N_f={rd_fine['n_f']}), "
+    print(f"  Дослід 1 (точність ε/10 = {EPS / 10.0:.0e}): дихотомія = {rd_fine['iterations']} ітер. (N_f={rd_fine['n_f']}), "
           f"золотий = {rg_fine['iterations']} ітер. (N_f={rg_fine['n_f']})")
+
+    oracle.reset()
+    rd_bad = dichotomy(oracle, a0, b0, eps=EPS, delta=EPS, max_iter=50, check_delta=False)
+    L_bad = rd_bad["b"] - rd_bad["a"]
+    print(f"  Дослід 2 (δ = ε = {EPS:.0e}, ліміт 50 ітер.): ітер. = {rd_bad['iterations']}, "
+          f"N_f = {rd_bad['n_f']}, L_кінц = {L_bad:.6e} (застрягає біля ε)")
+
     manual_info = ", ".join(
         f"σ={s} -> {psnr(gaussian_blur(noisy, s), clean):.2f} дБ"
         for s in (0.3, 0.5, 0.8, 1.5)
     )
-    print(f"  Ручний підбір PSNR: {manual_info}")
+    print(f"  Дослід 3 (ручний підбір PSNR): {manual_info}")
 
     return res_d, res_g, psnr_val
 
 
 
-# ЛАБОРАТОРНА РОБОТА №3: НЕЛДЕР—МІД ТА ПАУЕЛЛ (БІЛАТЕРАЛЬНИЙ ФІЛЬТР)
+# ЛАБОРАТОРНА РОБОТА №3: НЕЛДЕР—МІД ТА ПАУЕЛЛ 
 
 def run_lab3(clean, noisy, sigma_star):
     print(f"\n=== ЛАБОРАТОРНА РОБОТА №3: БІЛАТЕРАЛЬНИЙ ФІЛЬТР (Варіант №{STUDENT_ID}) ===")
@@ -196,7 +203,7 @@ def run_lab3(clean, noisy, sigma_star):
           f"циклів = {res_pw['cycles']}, N_f = {res_pw['n_f']}")
     print(f"PSNR після лаб. 3 = {psnr_val:.4f} дБ")
 
-    # Графік 1: (через peek)
+    # Графік 1
     ss = np.linspace(0.3, 5.0, 35)
     sr = np.linspace(0.05, 1.0, 35)
     grid = np.array([[oracle2.peek([float(a), float(b)]) for a in ss] for b in sr])
@@ -218,7 +225,7 @@ def run_lab3(clean, noisy, sigma_star):
     plt.savefig("outputs/lab3_contours.png", dpi=150, bbox_inches="tight")
     plt.close()
 
-    # Графік 2: спадання цільової функції
+    # Графік 2
     nm_f = [r["f"] for r in res_nm["rows"]]
     pw_f = [r["f"] for r in res_pw["rows"]]
 
@@ -233,16 +240,55 @@ def run_lab3(clean, noisy, sigma_star):
     plt.savefig("outputs/lab3_convergence.png", dpi=150, bbox_inches="tight")
     plt.close()
 
-    # (крок 3.9)
+    # крок 3.9
     print("\n[Крок 3.9] Обов'язкові експерименти:")
+
+    # Дослід 1
     for label, edge in (("Ребро s/3", SIMPLEX_EDGE / 3.0), ("Ребро 3·s", SIMPLEX_EDGE * 3.0)):
         oracle2.reset()
         r_e = nelder_mead(oracle2, theta0, edge)
-        print(f"  Нелдер—Мід ({label}): θ* = ({r_e['x'][0]:.4f}; {r_e['x'][1]:.4f}), N_f = {r_e['n_f']}")
+        print(f"  Дослід 1 — Нелдер—Мід ({label}): θ* = ({r_e['x'][0]:.4f}; {r_e['x'][1]:.4f}), N_f = {r_e['n_f']}")
+
+    # Дослід 2
+    def _trace_line(x_pt, direction):
+        line = Oracle(lambda a: oracle2.value(np.clip(x_pt + a * direction, LO, HI)))
+        br = svenn(line, 0.0, 0.1, -1000.0, 1000.0)
+        nf_sv = line.n_f
+        gs = golden_section(line, br["a"], br["b"], 1e-4)
+        nf_gs = line.n_f - nf_sv
+        x_next = np.clip(x_pt + gs["x"] * direction, LO, HI)
+        oracle2.value(x_next)
+        return x_next, nf_sv, nf_gs, 1
+
     oracle2.reset()
-    r_pw_strict = powell(oracle2, theta0, tol=1e-7)
-    print(f"  Пауелл (tol=1e-7): циклів = {r_pw_strict['cycles']}, N_f = {r_pw_strict['n_f']}, "
-          f"θ* = ({r_pw_strict['x'][0]:.4f}; {r_pw_strict['x'][1]:.4f})")
+    x_p = theta0.copy()
+    oracle2.value(x_p)  # початкова точка
+    x_p1, sv1, gs1, ck1 = _trace_line(x_p, np.array([1.0, 0.0]))
+    x_p2, sv2, gs2, ck2 = _trace_line(x_p1, np.array([0.0, 1.0]))
+    nf_after_2 = oracle2.n_f
+    shift1 = x_p2 - x_p
+    _, sv3, gs3, ck3 = _trace_line(x_p2, shift1 / float(np.linalg.norm(shift1)))
+    print("  Дослід 2 — розклад 1-го циклу Пауелла:")
+    print("    Початкова точка: 1 звернення")
+    print(f"    Пошук 1 уздовж d1=(1,0): Свенн={sv1}, Золотий={gs1}, перевірка={ck1} -> {sv1 + gs1 + ck1}")
+    print(f"    Пошук 2 уздовж d2=(0,1): Свенн={sv2}, Золотий={gs2}, перевірка={ck2} -> {sv2 + gs2 + ck2} (разом у таблиці циклу 1: {nf_after_2})")
+    print(f"    Пошук 3 уздовж d_нов:    Свенн={sv3}, Золотий={gs3}, перевірка={ck3} -> {sv3 + gs3 + ck3} (повний цикл: {oracle2.n_f})")
+
+    # Дослід 3
+    oracle2.reset()
+    r_pw_strict = powell(oracle2, theta0, tol=1e-7, check_f_tol=False)
+    print(f"  Дослід 3 — Пауелл (tol=1e-7, без критерію за f): циклів = {r_pw_strict['cycles']}, "
+          f"N_f = {r_pw_strict['n_f']}, θ* = ({r_pw_strict['x'][0]:.4f}; {r_pw_strict['x'][1]:.4f}), "
+          f"f* = {r_pw_strict['f']:.8f}")
+
+    # Дослід 4
+    sr_fixed = float(best_th[1])
+    oracle_1d_s = Oracle(lambda s: f_2d([s, sr_fixed]))
+    r_1d_s = golden_section(oracle_1d_s, 0.3, 5.0, eps=1e-4)
+    psnr_1d_s = psnr(bilateral_filter(noisy, r_1d_s["x"], sr_fixed), clean)
+    print(f"  Дослід 4 — фіксоване σ_r* = {sr_fixed:.4f}, пошук σ_s: "
+          f"σ_s* = {r_1d_s['x']:.4f}, N_f = {r_1d_s['n_f']}, "
+          f"PSNR = {psnr_1d_s:.4f} дБ (різниця з 2D: {psnr_1d_s - psnr_val:+.4f} дБ)")
 
     return res_nm, res_pw, psnr_val
 
@@ -329,7 +375,7 @@ def run_lab4(clean, noisy):
     plt.savefig("outputs/lab4_convergence_f.png", dpi=150, bbox_inches="tight")
     plt.close()
 
-    # Графік 2: збіжність за відстанню до точного розв'язку
+    # Графік 2:
     plt.figure(figsize=(9, 5))
     for name, r in methods:
         ys = [max(row["dist"], 1e-16) for row in r["rows"]]
@@ -468,12 +514,13 @@ def run_lab5(clean, raw, lam_star, L_val):
     print(f"    На ітерації {res_pg['iterations']}: ‖G_h‖ = {res_pg['G']:.2e}, але ‖∇E‖ = {res_pg['rows'][-1]['grad_norm']:.4f}")
     print(f"    На ітерації 200: ‖G_h‖ = {g_map_w:.2e}, але ‖∇E‖ = {g_norm_w:.4f}")
 
-    print("  Дослід 2 (вплив множника зростання β у штрафному методі):")
+    print("  Дослід 2 (вплив множника зростання β у штрафному методі, до r ≈ 1e6):")
     for g_factor in (2.0, 10.0, 100.0):
-        r_p = penalty_method(raw, lam_star, L_val, growth=g_factor, outer=7)
+        outer_n = math.ceil(math.log(1e6, g_factor)) + 1
+        r_p = penalty_method(raw, lam_star, L_val, growth=g_factor, outer=outer_n)
         tot_calls = r_p["n_f"] + r_p["n_grad"]
         v_p = violation(r_p["I"])
-        print(f"    Множник = {g_factor:<5.0f}: зовн. = {len(r_p['rows'])}, r_max = {r_p['rows'][-1]['r']:.0e}, "
+        print(f"    Множник = {g_factor:<5.0f}: зовн. = {len(r_p['rows']):<2d}, r_max = {r_p['rows'][-1]['r']:.2e}, "
               f"разом = {tot_calls:<4d}, макс. порушення = {v_p['max']:.2e}")
 
     print("  Дослід 3 (ціна обумовленості L(Φ_r) = L + 2r та крок h_r = 1 / L(Φ_r)):")
@@ -507,14 +554,14 @@ def main():
     print(f"=== ВХІДНІ ДАНІ (Варіант №{STUDENT_ID}, seed={SEED}) ===")
     print(f"MSE шумного = {mse_in:.8f}, PSNR шумного = {psnr_in:.4f} дБ")
 
-    # Послідовний запуск усіх 5 лабораторних
+    # Послідовний запуск 
     oracle_1d, res_svenn = run_lab1(clean, noisy)
     _, res_gold, psnr_2 = run_lab2(clean, noisy, oracle_1d, res_svenn["a"], res_svenn["b"])
     res_nm, _, psnr_3 = run_lab3(clean, noisy, res_gold["x"])
     lam_star, L_val, res_nag, psnr_4 = run_lab4(clean, noisy)
     total_pg, psnr_5 = run_lab5(clean, raw, lam_star, L_val)
 
-    # Підсумкова таблиця
+    # Підсумкова таблиця 
     total_nag = res_nag["n_f"] + res_nag["n_grad"]
     interval_str = f"[{res_svenn['a']:.4f}; {res_svenn['b']:.4f}]"
     sigma_str = f"σ* = {res_gold['x']:.6f}"

@@ -6,6 +6,7 @@ from src.oracle import Oracle
 LO = np.array([0.3, 0.01])
 HI = np.array([5.0, 1.0])
 
+
 def line_minimize(oracle, x, direction, delta=0.1, eps=1e-4, alpha_max=1000.0):
     """Мінімум уздовж прямої: Свенн дає відрізок, золотий переріз уточнює."""
     # допоміжний оракул: аргумент довжина кроку alpha
@@ -17,7 +18,7 @@ def line_minimize(oracle, x, direction, delta=0.1, eps=1e-4, alpha_max=1000.0):
     return x_new, oracle.value(x_new), alpha
 
 
-def powell(oracle, x0, tol=1e-4, max_cycles=50):
+def powell(oracle, x0, tol=1e-4, max_cycles=50, check_f_tol=True):
     """Метод спряжених напрямків. Кожен цикл містить кілька лінійних пошуків."""
     x = np.asarray(x0, dtype=float)
     f_x = oracle.value(x)
@@ -40,7 +41,7 @@ def powell(oracle, x0, tol=1e-4, max_cycles=50):
         rows.append({"cycle": cycle, "x": x.copy(), "f": f_x, "shift": norm,
                      "alpha1": alphas[0], "alpha2": alphas[1], "n_f": oracle.n_f})
 
-        if norm < tol or abs(f_start - f_x) <= 1e-12 * (1.0 + abs(f_x)):
+        if norm < tol or (check_f_tol and abs(f_start - f_x) <= 1e-12 * (1.0 + abs(f_x))):
             break
 
         x, f_x, _ = line_minimize(oracle, x, shift / norm)   # крок уздовж нового напрямку

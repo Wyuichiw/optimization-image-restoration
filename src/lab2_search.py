@@ -2,11 +2,11 @@ import math
 
 TAU = (math.sqrt(5.0) - 1.0) / 2.0        # 0.6180339887...
 
-def dichotomy(oracle, a, b, eps=1e-5, delta=None, max_iter=500):
+def dichotomy(oracle, a, b, eps=1e-5, delta=None, max_iter=500, check_delta=True):
     """Метод дихотомії. Два звернення до оракула на кожній ітерації."""
     if delta is None:
         delta = eps / 3.0
-    if not 0.0 < delta < eps:
+    if check_delta and not (0.0 < delta < eps):
         raise ValueError("має виконуватися 0 < delta < eps")
     rows = []
     k = 0
